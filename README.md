@@ -1,13 +1,43 @@
 # Gemini Streaming Backend
 
-FastAPI backend that streams Gemini responses to a Next.js frontend via Server-Sent Events (SSE).
+FastAPI backend that streams Gemini responses via Server-Sent Events (SSE).
+
+## 🚀 Live Deployment
+
+**URL**: https://gemini-streaming-api.wittywave-e211315f.canadacentral.azurecontainerapps.io
+
+| Endpoint | Method | Description |
+|----------|--------|-------------|
+| `/` | GET | API info |
+| `/health` | GET | Health check |
+| `/api/chat` | POST | Streaming chat (SSE) |
+
+---
 
 ## Architecture
 
 ```
-Frontend (Next.js)  ──POST /api/chat──▶  FastAPI  ──stream=True──▶  Gemini API
-                    ◀──SSE: data: {...}──           ◀──Token chunks──
+Frontend  ──POST /api/chat──▶  FastAPI + Uvicorn  ──stream=True──▶  Gemini API
+          ◀──SSE: data: {...}──                   ◀──Token chunks──
 ```
+
+### What is Uvicorn?
+
+**Uvicorn** is a lightning-fast ASGI (Asynchronous Server Gateway Interface) server for Python. It:
+
+- Runs the FastAPI application in production
+- Handles concurrent connections efficiently using async I/O
+- Supports HTTP/1.1 and WebSockets
+- Enables real-time streaming (SSE) without blocking
+
+```bash
+# Uvicorn command breakdown
+uvicorn app.main:app --host 0.0.0.0 --port 8000
+#       └─────┬────┘  └────┬────┘  └───┬───┘
+#         module:var    bind all IPs   port
+```
+
+---
 
 ## Project Structure
 
@@ -27,175 +57,207 @@ CotainerappPython/
 └── README.md
 ```
 
-## Virtual Environment Setup
+---
 
-### Windows
-```cmd
+## Environment Variables
+
+| Variable | Required | Default | Description |
+|----------|----------|---------|-------------|
+| `GEMINI_API_KEY` | ✅ | - | Google AI API key |
+| `CORS_ORIGINS` | ❌ | `*` | Allowed origins (comma-separated) |
+| `GEMINI_MODEL` | ❌ | `gemini-2.0-flash` | Gemini model to use |
+
+---
+
+## Local Development
+
+### 1. Setup Virtual Environment
+
+```powershell
+# Windows
 cd c:\Users\-THE-GREAT-\Downloads\CotainerappPython
 python -m venv venv
 venv\Scripts\activate
 pip install -r requirements.txt
 ```
 
-### Linux/Mac
-```bash
-cd /path/to/CotainerappPython
-python3 -m venv venv
-source venv/bin/activate
-pip install -r requirements.txt
+### 2. Configure Environment
+
+```powershell
+copy .env.example .env
+# Edit .env and add your GEMINI_API_KEY
 ```
 
-## Environment Variables
+### 3. Run with Uvicorn
 
-Copy `.env.example` to `.env` and configure:
-
-```bash
-# Required
-GEMINI_API_KEY=your-google-ai-api-key
-
-# Optional
-CORS_ORIGINS=*                    # Comma-separated origins, or * for all
-GEMINI_MODEL=gemini-2.0-flash     # Gemini model to use
-```
-
-## Local Development
-
-```cmd
-# Windows (inside activated venv)
-set GEMINI_API_KEY=your-api-key
+```powershell
+# Development mode (auto-reload on file changes)
 uvicorn app.main:app --reload --port 8000
+
+# Production mode
+uvicorn app.main:app --host 0.0.0.0 --port 8000
 ```
 
-```bash
-# Linux/Mac (inside activated venv)
-export GEMINI_API_KEY=your-api-key
-uvicorn app.main:app --reload --port 8000
-```
+### 4. Test Endpoints
 
-## Test Endpoints
-
-### Health Check
-```bash
+```powershell
+# Health check
 curl http://localhost:8000/health
+
+# Chat (streaming)
+curl -X POST http://localhost:8000/api/chat -H "Content-Type: application/json" -d "{\"message\": \"Hello!\"}"
 ```
 
-### Chat (Streaming)
-```bash
-curl -X POST http://localhost:8000/api/chat \
-  -H "Content-Type: application/json" \
-  -d '{"message": "Say hello in 5 words"}'
-```
-
-Expected response (streamed):
-```
-data: {"text":"Hello"}
-
-data: {"text":" there"}
-
-data: {"text":"!"}
-
-data: [DONE]
-```
+---
 
 ## Docker
 
-### Build
-```bash
-docker build -t gemini-stream-backend .
+### Build & Run Locally
+
+```powershell
+# Build image
+docker build -t gemini-streaming-api .
+
+# Run container
+docker run -p 8000:8000 -e GEMINI_API_KEY=your-key gemini-streaming-api
 ```
 
-### Run
-```bash
-docker run -p 8000:8000 -e GEMINI_API_KEY=your-key gemini-stream-backend
+---
+
+## 🔄 Azure Container Apps Deployment
+
+### Current Deployment
+
+| Resource | Value |
+|----------|-------|
+| Resource Group | `IIVY` |
+| Environment | `gemini-streaming-api-env` |
+| Container App | `gemini-streaming-api` |
+| Image | `nitinthegreat/gemini-streaming-api:latest` |
+| Location | Canada Central |
+| Replicas | 1-3 (auto-scale) |
+
+### Redeploy After Code Changes
+
+```powershell
+# 1. Build new image
+docker build -t nitinthegreat/gemini-streaming-api:latest .
+
+# 2. Push to Docker Hub
+docker push nitinthegreat/gemini-streaming-api:latest
+
+# 3. Update Container App (pulls latest image)
+az containerapp update --name gemini-streaming-api --resource-group IIVY --image nitinthegreat/gemini-streaming-api:latest
 ```
 
-## Azure Container Apps Deployment
+### Update Environment Variables
 
-### Prerequisites
-- Azure CLI installed
-- Docker installed
-- Azure Container Registry (ACR) created
+```powershell
+# Update single variable
+az containerapp update --name gemini-streaming-api --resource-group IIVY --set-env-vars "CORS_ORIGINS=https://myapp.com"
 
-### Deploy
+# Update multiple variables
+az containerapp update --name gemini-streaming-api --resource-group IIVY --set-env-vars "GEMINI_API_KEY=new-key" "GEMINI_MODEL=gemini-pro"
+```
 
-```bash
-# 1. Login to Azure
+### View Logs
+
+```powershell
+az containerapp logs show --name gemini-streaming-api --resource-group IIVY --follow
+```
+
+### Restart Container
+
+```powershell
+az containerapp revision restart --name gemini-streaming-api --resource-group IIVY --revision $(az containerapp revision list --name gemini-streaming-api --resource-group IIVY --query "[0].name" -o tsv)
+```
+
+### Fresh Deployment (New Environment)
+
+```powershell
+# Login to Azure
 az login
 
-# 2. Login to ACR
-az acr login --name <your-acr>
-
-# 3. Build and push image
-docker build -t <your-acr>.azurecr.io/gemini-stream-backend:latest .
-docker push <your-acr>.azurecr.io/gemini-stream-backend:latest
-
-# 4. Create resource group (if needed)
-az group create --name rg-gemini-backend --location eastus
-
-# 5. Create Container Apps environment
-az containerapp env create \
-  --name gemini-env \
-  --resource-group rg-gemini-backend \
-  --location eastus
-
-# 6. Deploy Container App
-az containerapp create \
-  --name gemini-stream-api \
-  --resource-group rg-gemini-backend \
-  --environment gemini-env \
-  --image <your-acr>.azurecr.io/gemini-stream-backend:latest \
-  --target-port 8000 \
-  --ingress external \
-  --registry-server <your-acr>.azurecr.io \
-  --env-vars GEMINI_API_KEY=secretref:gemini-key CORS_ORIGINS=https://your-frontend.com \
-  --secrets gemini-key=<your-api-key>
-
-# 7. Get the app URL
-az containerapp show \
-  --name gemini-stream-api \
-  --resource-group rg-gemini-backend \
-  --query properties.configuration.ingress.fqdn \
-  -o tsv
+# Deploy (builds, pushes to Docker Hub, creates container app)
+az containerapp up --name gemini-streaming-api --resource-group IIVY --location canadacentral --source . --ingress external --target-port 8000 --env-vars "GEMINI_API_KEY=your-key" "CORS_ORIGINS=*" "GEMINI_MODEL=gemini-2.0-flash"
 ```
+
+---
 
 ## Frontend Integration
 
-Update your Next.js `.env.local`:
-
-```env
-NEXT_PUBLIC_API_URL=https://gemini-stream-api.<region>.azurecontainerapps.io/api/chat
-```
-
-In your `page.tsx`:
+### Next.js Example
 
 ```typescript
-const response = await fetch(
-  process.env.NEXT_PUBLIC_API_URL || "/api/chat",
-  {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
+const API_URL = 'https://gemini-streaming-api.wittywave-e211315f.canadacentral.azurecontainerapps.io/api/chat';
+
+async function chat(message: string) {
+  const response = await fetch(API_URL, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ message }),
-  }
-);
+  });
 
-const reader = response.body.getReader();
-const decoder = new TextDecoder();
+  const reader = response.body!.getReader();
+  const decoder = new TextDecoder();
 
-while (true) {
-  const { done, value } = await reader.read();
-  if (done) break;
-  
-  const chunk = decoder.decode(value);
-  // Parse SSE: data: {"text":"..."}\n\n
-  const lines = chunk.split("\n\n");
-  for (const line of lines) {
-    if (line.startsWith("data: ") && line !== "data: [DONE]") {
-      const json = JSON.parse(line.slice(6));
-      // Append json.text to your output
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    
+    const chunk = decoder.decode(value);
+    const lines = chunk.split('\n\n');
+    
+    for (const line of lines) {
+      if (line.startsWith('data: ') && line !== 'data: [DONE]') {
+        const { text } = JSON.parse(line.slice(6));
+        console.log(text); // Append to UI
+      }
     }
   }
 }
 ```
+
+### React Hook Example
+
+```typescript
+function useGeminiStream() {
+  const [response, setResponse] = useState('');
+  const [loading, setLoading] = useState(false);
+
+  const sendMessage = async (message: string) => {
+    setLoading(true);
+    setResponse('');
+
+    const res = await fetch(API_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ message }),
+    });
+
+    const reader = res.body!.getReader();
+    const decoder = new TextDecoder();
+
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+
+      const chunk = decoder.decode(value);
+      for (const line of chunk.split('\n\n')) {
+        if (line.startsWith('data: ') && !line.includes('[DONE]')) {
+          const { text } = JSON.parse(line.slice(6));
+          setResponse(prev => prev + text);
+        }
+      }
+    }
+    setLoading(false);
+  };
+
+  return { response, loading, sendMessage };
+}
+```
+
+---
 
 ## API Reference
 
@@ -210,9 +272,9 @@ while (true) {
 
 **Response:** SSE stream
 ```
-data: {"text":"First chunk"}
+data: {"text":"First"}
 
-data: {"text":" second chunk"}
+data: {"text":" chunk"}
 
 data: [DONE]
 ```
@@ -221,7 +283,16 @@ data: [DONE]
 
 **Response:**
 ```json
-{
-  "status": "healthy"
-}
+{"status": "healthy"}
 ```
+
+---
+
+## Troubleshooting
+
+| Issue | Solution |
+|-------|----------|
+| Container not starting | Check logs: `az containerapp logs show --name gemini-streaming-api --resource-group IIVY` |
+| CORS errors | Update `CORS_ORIGINS` env var with your frontend domain |
+| API key errors | Verify `GEMINI_API_KEY` is set correctly |
+| Connection refused | Ensure ingress is `external` and port is `8000` |
